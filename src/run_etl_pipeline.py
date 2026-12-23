@@ -1,19 +1,27 @@
-import pandas as pd
+from datetime import datetime, timezone
+from pathlib import Path
 import json
-import time
 import logging
-from datetime import datetime
+import time
+import pandas as pd
 
-logging.basicConfig(
-    filename="logs/etl_run.log",
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)s | %(message)s"
-)
 
-def run_pipeline():
+def configure_logging(log_path: Path = Path("logs/etl_run.log")) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=str(log_path),
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+    )
+
+
+def run_pipeline() -> pd.DataFrame:
+    Path("data/quarantine").mkdir(parents=True, exist_ok=True)
+    configure_logging()
+
     t0 = time.time()
-    batch_id = datetime.utcnow().strftime("BATCH_%Y%m%d_%H%M%S")
-    logging.info(f"Starting {batch_id}")
+    batch_id = datetime.now(timezone.utc).strftime("BATCH_%Y%m%d_%H%M%S")
+    logging.info("Starting %s", batch_id)
 
     # --- Extract & Clean CRM ---
     df_crm = pd.read_csv("data/raw/crm_customers.csv")
@@ -24,7 +32,7 @@ def run_pipeline():
     df_crm_clean.to_csv("data/staging_customers.csv", index=False)
 
     # --- Extract, Validate & Quarantine Billing ---
-    with open("data/raw/billing_events.jsonl") as f:
+    with open("data/raw/billing_events.jsonl", encoding="utf-8") as f:
         billing_rows = [json.loads(line) for line in f]
     df_bill = pd.DataFrame(billing_rows)
     valid_cust_ids = set(df_crm_clean["customer_id"])
@@ -52,11 +60,19 @@ def run_pipeline():
         "crm_dupes_removed": crm_dupes,
         "billing_valid": len(df_valid),
         "billing_quarantined": len(df_quarantine),
-        "latency_ms": elapsed_ms
+        "latency_ms": elapsed_ms,
     }])
     audit.to_csv("data/audit_metrics.csv", index=False)
-    logging.info(f"Completed {batch_id} in {elapsed_ms}ms | Valid={len(df_valid)} | Quarantined={len(df_quarantine)}")
+    logging.info(
+        "Completed %s in %sms | Valid=%d | Quarantined=%d",
+        batch_id,
+        elapsed_ms,
+        len(df_valid),
+        len(df_quarantine),
+    )
     print(audit.to_string(index=False))
+    return audit
+
 
 if __name__ == "__main__":
     run_pipeline()
