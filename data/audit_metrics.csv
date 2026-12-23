@@ -1,2 +1,2 @@
 batch_id,crm_raw,crm_dupes_removed,billing_valid,billing_quarantined,latency_ms
-BATCH_20261223_220404,515,15,1129,71,11.99
+BATCH_20261223_222132,515,15,1129,71,27.35
